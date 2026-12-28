@@ -20,7 +20,19 @@ class VenueBuildTests(unittest.TestCase):
             }
         })
 
+        self.assertTrue(issue["venue_property_present"])
         self.assertEqual(issue["venue_ids"], ["venue-1", "venue-2"])
+
+    def test_parse_issue_detects_missing_venue_property(self):
+        issue = build.parse_issue({
+            "properties": {
+                "号": {"title": [{"plain_text": "vol.13"}]},
+                "テーマ": {"rich_text": [{"plain_text": "テーマ"}]},
+            }
+        })
+
+        self.assertFalse(issue["venue_property_present"])
+        self.assertEqual(issue["venue_ids"], [])
 
     @patch("build.requests.get")
     def test_fetch_venue_reads_name_and_map_url(self, get):
@@ -86,7 +98,31 @@ class VenueBuildTests(unittest.TestCase):
                     build.update_index_html([issue])
 
             self.assertIn("会場情報を出力しました: 橙", output.getvalue())
+            self.assertIn("GoogleマップURL: 1/1件", output.getvalue())
             self.assertIn("https://share.google/example", index_file.read_text(encoding="utf-8"))
+
+    def test_update_index_logs_when_venue_relation_is_empty(self):
+        with TemporaryDirectory() as temp_dir:
+            index_file = Path(temp_dir) / "index.html"
+            index_file.write_text(
+                "<!-- NEXT_EVENT_START -->old<!-- NEXT_EVENT_END -->",
+                encoding="utf-8",
+            )
+            issue = {
+                "vol": "vol.13",
+                "theme": "テーマ",
+                "date": "2027.01.31",
+                "venue_property_present": True,
+                "venue_ids": [],
+            }
+            output = StringIO()
+
+            with patch.object(build, "OUT_DIR", Path(temp_dir)):
+                with redirect_stdout(output):
+                    build.update_index_html([issue])
+
+            self.assertIn("開催場所リレーションと、Integrationの会場マスタ共有", output.getvalue())
+            self.assertNotIn("会場情報を出力しました", output.getvalue())
 
 
 if __name__ == "__main__":

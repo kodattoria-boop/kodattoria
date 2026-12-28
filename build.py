@@ -191,6 +191,9 @@ def parse_issue(page):
                 theme_it = parts[0]["plain_text"]
                 break
 
+    venue_property_present = "開催場所" in props
+    venue_relations = props.get("開催場所", {}).get("relation", [])
+
     return {
         "vol": vol,
         "theme": theme,
@@ -198,9 +201,10 @@ def parse_issue(page):
         "theme_it": theme_it,
         "date": date_str,
         "img_url": img_url,
+        "venue_property_present": venue_property_present,
         "venue_ids": [
             venue.get("id")
-            for venue in props.get("開催場所", {}).get("relation", [])
+            for venue in venue_relations
             if venue.get("id")
         ]
     }
@@ -415,7 +419,20 @@ def update_index_html(production_issues):
     theme_it = next_issue.get("theme_it") or theme_ja
 
     formatted_date = format_event_date(next_issue["date"])
-    venues = [fetch_venue(venue_id) for venue_id in next_issue.get("venue_ids", [])]
+    venue_ids = next_issue.get("venue_ids", [])
+    if not venue_ids:
+        if next_issue.get("venue_property_present", True):
+            print(
+                "  ⚠️ Notionから次回営業日の開催場所が取得できません。"
+                "対象号の開催場所リレーションと、Integrationの会場マスタ共有を確認してください。"
+            )
+        else:
+            print(
+                "  ⚠️ Notion APIのページに「開催場所」プロパティがありません。"
+                "NOTION_MAG_DB_IDとIntegrationの共有先を確認してください。"
+            )
+
+    venues = [fetch_venue(venue_id) for venue_id in venue_ids]
     venue_html = build_venue_html(venues)
 
     # 挿入するHTMLを構築
@@ -441,6 +458,10 @@ def update_index_html(production_issues):
         if venues:
             venue_names = "、".join(venue["name"] for venue in venues)
             print(f"  ✓ 次回営業日の会場情報を出力しました: {venue_names}")
+            map_url_count = sum(bool(venue.get("map_url")) for venue in venues)
+            print(f"  ✓ GoogleマップURL: {map_url_count}/{len(venues)}件")
+            if map_url_count < len(venues):
+                print("  ⚠️ 位置情報URLが未設定の会場があります。会場マスタの「位置情報」を確認してください。")
     else:
         print(f"  ⚠️ {index_file} 内に '<!-- NEXT_EVENT_START -->' または '<!-- NEXT_EVENT_END -->' が見つかりません。")
 
