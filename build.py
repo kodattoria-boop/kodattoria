@@ -438,6 +438,9 @@ def update_index_html(production_issues):
         new_content = pattern.sub(next_event_html, content, count=1)
         index_file.write_text(new_content, encoding="utf-8")
         print(f"  ✓ {index_file} の次回営業日を更新しました: {vol} ({formatted_date})")
+        if venues:
+            venue_names = "、".join(venue["name"] for venue in venues)
+            print(f"  ✓ 次回営業日の会場情報を出力しました: {venue_names}")
     else:
         print(f"  ⚠️ {index_file} 内に '<!-- NEXT_EVENT_START -->' または '<!-- NEXT_EVENT_END -->' が見つかりません。")
 

@@ -1,4 +1,8 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import build
@@ -57,6 +61,32 @@ class VenueBuildTests(unittest.TestCase):
 
     def test_build_venue_html_without_venues_is_empty(self):
         self.assertEqual(build.build_venue_html([]), "")
+
+    @patch("build.fetch_venue", return_value={
+        "name": "橙",
+        "map_url": "https://share.google/example",
+    })
+    def test_update_index_logs_venue_after_successful_output(self, fetch_venue):
+        with TemporaryDirectory() as temp_dir:
+            index_file = Path(temp_dir) / "index.html"
+            index_file.write_text(
+                "<!-- NEXT_EVENT_START -->old<!-- NEXT_EVENT_END -->",
+                encoding="utf-8",
+            )
+            issue = {
+                "vol": "vol.13",
+                "theme": "テーマ",
+                "date": "2027.01.31",
+                "venue_ids": ["venue-1"],
+            }
+            output = StringIO()
+
+            with patch.object(build, "OUT_DIR", Path(temp_dir)):
+                with redirect_stdout(output):
+                    build.update_index_html([issue])
+
+            self.assertIn("会場情報を出力しました: 橙", output.getvalue())
+            self.assertIn("https://share.google/example", index_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
