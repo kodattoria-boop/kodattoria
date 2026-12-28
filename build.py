@@ -219,6 +219,7 @@ def fetch_venue(venue_id):
 
     title_parts = props.get("会場名", {}).get("title", [])
     name = "".join(part.get("plain_text", "") for part in title_parts)
+    station = get_notion_property_text(props.get("最寄り駅", {}))
     map_url = props.get("位置情報", {}).get("url")
 
     if not name:
@@ -231,7 +232,24 @@ def fetch_venue(venue_id):
         print(f"  ⚠️ 会場ページの位置情報URLがHTTP(S)ではありません: {venue_id}")
         map_url = None
 
-    return {"name": name, "map_url": map_url}
+    return {"name": name, "station": station, "map_url": map_url}
+
+
+def get_notion_property_text(prop):
+    """Notionのテキスト、選択、数値プロパティを表示用文字列に変換"""
+    if not prop:
+        return ""
+
+    prop_type = prop.get("type")
+    if prop_type in ("title", "rich_text"):
+        return "".join(part.get("plain_text", "") for part in prop.get(prop_type, []))
+    if prop_type in ("select", "status"):
+        return (prop.get(prop_type) or {}).get("name", "")
+    if prop_type == "multi_select":
+        return ", ".join(option.get("name", "") for option in prop.get("multi_select", []))
+    if prop_type == "number" and prop.get("number") is not None:
+        return str(prop["number"])
+    return ""
 
 
 def build_venue_html(venues):
@@ -240,15 +258,18 @@ def build_venue_html(venues):
         return ""
 
     labels = {
-        "ja": ("会場", "Googleマップ"),
-        "en": ("Venue", "Google Maps"),
-        "it": ("Luogo", "Google Maps"),
+        "ja": ("会場", "最寄り駅", "Googleマップ"),
+        "en": ("Venue", "Nearest station", "Google Maps"),
+        "it": ("Luogo", "Stazione più vicina", "Google Maps"),
     }
     lines = []
-    for language, (venue_label, map_label) in labels.items():
+    for language, (venue_label, station_label, map_label) in labels.items():
         venue_parts = []
         for venue in venues:
             name = html.escape(venue["name"])
+            station = venue.get("station")
+            if station:
+                name += f"（{station_label}: {html.escape(station)}）"
             map_url = venue.get("map_url")
             if map_url:
                 safe_url = html.escape(map_url, quote=True)
@@ -456,8 +477,14 @@ def update_index_html(production_issues):
         index_file.write_text(new_content, encoding="utf-8")
         print(f"  ✓ {index_file} の次回営業日を更新しました: {vol} ({formatted_date})")
         if venues:
-            venue_names = "、".join(venue["name"] for venue in venues)
+            venue_names = "、".join(
+                venue["name"]
+                + (f"（最寄り駅: {venue['station']}）" if venue.get("station") else "")
+                for venue in venues
+            )
             print(f"  ✓ 次回営業日の会場情報を出力しました: {venue_names}")
+            station_count = sum(bool(venue.get("station")) for venue in venues)
+            print(f"  ✓ 最寄り駅情報: {station_count}/{len(venues)}件")
             map_url_count = sum(bool(venue.get("map_url")) for venue in venues)
             print(f"  ✓ GoogleマップURL: {map_url_count}/{len(venues)}件")
             if map_url_count < len(venues):

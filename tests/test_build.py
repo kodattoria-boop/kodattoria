@@ -34,12 +34,32 @@ class VenueBuildTests(unittest.TestCase):
         self.assertFalse(issue["venue_property_present"])
         self.assertEqual(issue["venue_ids"], [])
 
+    def test_get_notion_property_text_reads_select_values(self):
+        self.assertEqual(
+            build.get_notion_property_text({
+                "type": "select",
+                "select": {"name": "戸越"},
+            }),
+            "戸越",
+        )
+        self.assertEqual(
+            build.get_notion_property_text({
+                "type": "multi_select",
+                "multi_select": [{"name": "戸越"}, {"name": "大崎"}],
+            }),
+            "戸越, 大崎",
+        )
+
     @patch("build.requests.get")
     def test_fetch_venue_reads_name_and_map_url(self, get):
         response = get.return_value
         response.json.return_value = {
             "properties": {
                 "会場名": {"title": [{"plain_text": "橙"}]},
+                "最寄り駅": {
+                    "type": "rich_text",
+                    "rich_text": [{"plain_text": "戸越"}],
+                },
                 "位置情報": {"url": "https://share.google/example"},
             }
         }
@@ -48,6 +68,7 @@ class VenueBuildTests(unittest.TestCase):
 
         self.assertEqual(venue, {
             "name": "橙",
+            "station": "戸越",
             "map_url": "https://share.google/example",
         })
         get.assert_called_once_with(
@@ -60,10 +81,13 @@ class VenueBuildTests(unittest.TestCase):
     def test_build_venue_html_escapes_data_and_links_maps(self):
         markup = build.build_venue_html([{
             "name": '橙 <Hall & "Cafe">',
+            "station": "戸越",
             "map_url": "https://share.google/example?a=1&b=2",
         }])
 
         self.assertIn("橙 &lt;Hall &amp; &quot;Cafe&quot;&gt;", markup)
+        self.assertIn("最寄り駅: 戸越", markup)
+        self.assertIn("Nearest station: 戸越", markup)
         self.assertIn(
             'href="https://share.google/example?a=1&amp;b=2"',
             markup,
@@ -76,6 +100,7 @@ class VenueBuildTests(unittest.TestCase):
 
     @patch("build.fetch_venue", return_value={
         "name": "橙",
+        "station": "戸越",
         "map_url": "https://share.google/example",
     })
     def test_update_index_logs_venue_after_successful_output(self, fetch_venue):
@@ -98,6 +123,7 @@ class VenueBuildTests(unittest.TestCase):
                     build.update_index_html([issue])
 
             self.assertIn("会場情報を出力しました: 橙", output.getvalue())
+            self.assertIn("最寄り駅情報: 1/1件", output.getvalue())
             self.assertIn("GoogleマップURL: 1/1件", output.getvalue())
             self.assertIn("https://share.google/example", index_file.read_text(encoding="utf-8"))
 
