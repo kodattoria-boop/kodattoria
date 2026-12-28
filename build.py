@@ -258,7 +258,7 @@ def build_venue_html(venues):
         return ""
 
     labels = {
-        "ja": ("会場", "最寄り駅", "Googleマップ"),
+        "ja": ("場所", "最寄り駅", "Googleマップ"),
         "en": ("Venue", "Nearest station", "Google Maps"),
         "it": ("Luogo", "Stazione più vicina", "Google Maps"),
     }
