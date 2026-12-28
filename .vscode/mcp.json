@@ -1,0 +1,13 @@
+{
+	"servers": {
+		"notion": {
+			"type": "http",
+			"url": "https://mcp.notion.com/mcp"
+		},
+		"my-mcp-server-3f556627": {
+			"url": "https://mcp.notion.com/mcp",
+			"type": "http"
+		}
+	},
+	"inputs": []
+}

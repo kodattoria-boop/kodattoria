@@ -17,11 +17,13 @@ import os
 import sys
 import json
 import shutil
+import html
 import requests
 from pathlib import Path
 from datetime import datetime
 from io import BytesIO
 import re
+from urllib.parse import urlsplit
 
 try:
     from PIL import Image, ExifTags
@@ -195,8 +197,64 @@ def parse_issue(page):
         "theme_en": theme_en,
         "theme_it": theme_it,
         "date": date_str,
-        "img_url": img_url
+        "img_url": img_url,
+        "venue_ids": [
+            venue.get("id")
+            for venue in props.get("開催場所", {}).get("relation", [])
+            if venue.get("id")
+        ]
     }
+
+
+def fetch_venue(venue_id):
+    """会場マスタのページから会場名と位置情報URLを取得"""
+    url = f"https://api.notion.com/v1/pages/{venue_id}"
+    res = requests.get(url, headers=HEADERS, timeout=30)
+    res.raise_for_status()
+    props = res.json().get("properties", {})
+
+    title_parts = props.get("会場名", {}).get("title", [])
+    name = "".join(part.get("plain_text", "") for part in title_parts)
+    map_url = props.get("位置情報", {}).get("url")
+
+    if not name:
+        raise ValueError(f"会場ページに会場名がありません: {venue_id}")
+    parsed_map_url = urlsplit(map_url) if map_url else None
+    if map_url and (
+        parsed_map_url.scheme.lower() not in ("https", "http")
+        or not parsed_map_url.netloc
+    ):
+        print(f"  ⚠️ 会場ページの位置情報URLがHTTP(S)ではありません: {venue_id}")
+        map_url = None
+
+    return {"name": name, "map_url": map_url}
+
+
+def build_venue_html(venues):
+    """会場情報を言語切替に対応したHTMLに変換"""
+    if not venues:
+        return ""
+
+    labels = {
+        "ja": ("会場", "Googleマップ"),
+        "en": ("Venue", "Google Maps"),
+        "it": ("Luogo", "Google Maps"),
+    }
+    lines = []
+    for language, (venue_label, map_label) in labels.items():
+        venue_parts = []
+        for venue in venues:
+            name = html.escape(venue["name"])
+            map_url = venue.get("map_url")
+            if map_url:
+                safe_url = html.escape(map_url, quote=True)
+                name += f' <a href="{safe_url}" target="_blank" rel="noopener noreferrer">{map_label}</a>'
+            venue_parts.append(name)
+        lines.append(
+            f'              <div data-lang="{language}">{venue_label}: '
+            f'{", ".join(venue_parts)}</div>'
+        )
+    return '            <div class="location">\n' + "\n".join(lines) + "\n            </div>\n"
 
 
 # OSのロケール設定に依存せず、常に英語表記の曜日を取得するためのマッピング
@@ -357,6 +415,8 @@ def update_index_html(production_issues):
     theme_it = next_issue.get("theme_it") or theme_ja
 
     formatted_date = format_event_date(next_issue["date"])
+    venues = [fetch_venue(venue_id) for venue_id in next_issue.get("venue_ids", [])]
+    venue_html = build_venue_html(venues)
 
     # 挿入するHTMLを構築
     next_event_html = f"""            <!-- NEXT_EVENT_START -->
@@ -366,6 +426,7 @@ def update_index_html(production_issues):
               <span data-lang="en">KODATTORIA {vol} &ldquo;{theme_en}&rdquo; &mdash; release day</span>
               <span data-lang="it">Uscita di KODATTORIA {vol} &ldquo;{theme_it}&rdquo;</span>
             </div>
+{venue_html.rstrip()}
             <!-- NEXT_EVENT_END -->"""
 
     # index.htmlの読み込みと置換（正規表現でマーカー間を堅牢に置換）

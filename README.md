@@ -31,10 +31,13 @@ kodattoria-site/
 3. 名前: `KODATTORIA Site` など適当に
 4. 表示された **Internal Integration Token** をコピー
 
-### 2. 雑誌号管理DB を Integration に共有
+### 2. 雑誌号管理DB と会場マスタを Integration に共有
 
-1. Notionで雑誌号管理DBページを開く
-2. 右上の「•••」メニュー → **Connections** → 作成した Integration を追加
+1. Notionで雑誌号管理DBと会場マスタのページをそれぞれ開く
+2. 各ページの「•••」メニュー → **Connections** → 作成した Integration を追加
+3. Integrationにコンテンツの読み取り権限があることを確認
+
+次回営業日の開催場所は、雑誌号管理DBの `開催場所` リレーションから会場マスタを読み込み、会場名と `位置情報` URLを表示します。会場情報の取得に失敗した場合はビルドがエラーになります。
 
 ### 3. 雑誌号管理DBの ID を確認
 
