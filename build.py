@@ -220,6 +220,7 @@ def fetch_venue(venue_id):
     title_parts = props.get("会場名", {}).get("title", [])
     name = "".join(part.get("plain_text", "") for part in title_parts)
     station = get_notion_property_text(props.get("最寄り駅", {}))
+    walking_minutes = get_notion_property_text(props.get("駅から徒歩", {}))
     map_url = props.get("位置情報", {}).get("url")
 
     if not name:
@@ -232,7 +233,12 @@ def fetch_venue(venue_id):
         print(f"  ⚠️ 会場ページの位置情報URLがHTTP(S)ではありません: {venue_id}")
         map_url = None
 
-    return {"name": name, "station": station, "map_url": map_url}
+    return {
+        "name": name,
+        "station": station,
+        "walking_minutes": walking_minutes,
+        "map_url": map_url,
+    }
 
 
 def get_notion_property_text(prop):
@@ -258,18 +264,28 @@ def build_venue_html(venues):
         return ""
 
     labels = {
-        "ja": ("場所", "最寄り駅", "Googleマップ"),
-        "en": ("Venue", "Nearest station", "Google Maps"),
-        "it": ("Luogo", "Stazione più vicina", "Google Maps"),
+        "ja": ("場所", "Googleマップ"),
+        "en": ("Venue", "Google Maps"),
+        "it": ("Luogo", "Google Maps"),
     }
     lines = []
-    for language, (venue_label, station_label, map_label) in labels.items():
+    for language, (venue_label, map_label) in labels.items():
         venue_parts = []
         for venue in venues:
             name = html.escape(venue["name"])
             station = venue.get("station")
             if station:
-                name += f"（{station_label}: {html.escape(station)}）"
+                station = html.escape(station)
+                walking_minutes = venue.get("walking_minutes")
+                walking = f"-徒歩{html.escape(walking_minutes)}分" if walking_minutes else ""
+                if language == "ja":
+                    name += f"（{station}駅{walking}）"
+                elif language == "en":
+                    walk = f", {html.escape(walking_minutes)} min walk" if walking_minutes else ""
+                    name += f" ({station} station{walk})"
+                else:
+                    walk = f", {html.escape(walking_minutes)} min a piedi" if walking_minutes else ""
+                    name += f" ({station}{walk})"
             map_url = venue.get("map_url")
             if map_url:
                 safe_url = html.escape(map_url, quote=True)

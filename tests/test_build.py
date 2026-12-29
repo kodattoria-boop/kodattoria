@@ -60,6 +60,7 @@ class VenueBuildTests(unittest.TestCase):
                     "type": "rich_text",
                     "rich_text": [{"plain_text": "戸越"}],
                 },
+                "駅から徒歩": {"type": "number", "number": 6},
                 "位置情報": {"url": "https://share.google/example"},
             }
         }
@@ -69,6 +70,7 @@ class VenueBuildTests(unittest.TestCase):
         self.assertEqual(venue, {
             "name": "橙",
             "station": "戸越",
+            "walking_minutes": "6",
             "map_url": "https://share.google/example",
         })
         get.assert_called_once_with(
@@ -82,12 +84,13 @@ class VenueBuildTests(unittest.TestCase):
         markup = build.build_venue_html([{
             "name": '橙 <Hall & "Cafe">',
             "station": "戸越",
+            "walking_minutes": "6",
             "map_url": "https://share.google/example?a=1&b=2",
         }])
 
         self.assertIn("橙 &lt;Hall &amp; &quot;Cafe&quot;&gt;", markup)
-        self.assertIn("最寄り駅: 戸越", markup)
-        self.assertIn("Nearest station: 戸越", markup)
+        self.assertIn("場所: 橙 &lt;Hall &amp; &quot;Cafe&quot;&gt;（戸越駅-徒歩6分）", markup)
+        self.assertIn("戸越 station, 6 min walk", markup)
         self.assertIn(
             'href="https://share.google/example?a=1&amp;b=2"',
             markup,
